@@ -3,7 +3,7 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -24,6 +24,12 @@ import { useHistory } from "@/context/HistoryContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useColors } from "@/hooks/useColors";
 import { detectQrType, parseVCard } from "@/utils/vcard";
+import {
+  exportVCardPdf,
+  qrToBase64,
+  saveQrAsJpg,
+  saveQrAsPng,
+} from "@/utils/export";
 
 export default function ResultScreen() {
   const colors = useColors();
@@ -42,6 +48,49 @@ export default function ResultScreen() {
     () => (type === "vcard" && item ? parseVCard(item.raw) : null),
     [type, item]
   );
+
+  const hiddenQrRef = useRef<{ toDataURL: (cb: (d: string) => void) => void } | null>(null);
+  const [exporting, setExporting] = useState<null | "png" | "jpg" | "pdf">(null);
+
+  // We can always export a QR + (optionally) a PDF as long as there is raw data.
+  const canExport = !!item;
+
+  const ensureBase64 = async (): Promise<string> => {
+    // Wait briefly to make sure the hidden QR has rendered & ref attached.
+    for (let i = 0; i < 30 && !hiddenQrRef.current; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return qrToBase64(hiddenQrRef.current);
+  };
+
+  const handleExport = async (kind: "png" | "jpg" | "pdf") => {
+    if (!item) return;
+    try {
+      setExporting(kind);
+      const png = await ensureBase64();
+      const title = vcard
+        ? `${vcard.firstName} ${vcard.lastName}`.trim() || item.title
+        : item.title;
+      if (kind === "png") await saveQrAsPng(png, title);
+      else if (kind === "jpg") await saveQrAsJpg(png, title);
+      else
+        await exportVCardPdf({
+          pngBase64: png,
+          title,
+          vcard,
+          rawText: vcard ? undefined : item.raw,
+        });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.alert(`Export failed: ${msg}`);
+      } else {
+        Alert.alert("Export failed", msg);
+      }
+    } finally {
+      setExporting(null);
+    }
+  };
 
   const copy = async (value: string) => {
     await Clipboard.setStringAsync(value);
@@ -232,6 +281,30 @@ export default function ResultScreen() {
           )}
         </GlassCard>
 
+        {/* Export actions */}
+        {canExport && (
+          <View style={styles.exportRow}>
+            <ExportPill
+              label="PNG"
+              icon="image"
+              loading={exporting === "png"}
+              onPress={() => handleExport("png")}
+            />
+            <ExportPill
+              label="JPG"
+              icon="camera"
+              loading={exporting === "jpg"}
+              onPress={() => handleExport("jpg")}
+            />
+            <ExportPill
+              label="PDF"
+              icon="file-text"
+              loading={exporting === "pdf"}
+              onPress={() => handleExport("pdf")}
+            />
+          </View>
+        )}
+
         {/* Detail card */}
         {type === "vcard" && vcard ? (
           <GlassCard style={{ marginTop: 16 }} padded={false}>
@@ -342,7 +415,62 @@ export default function ResultScreen() {
           />
         </View>
       )}
+
+      {/* Hidden high-resolution QR used solely for export (not visible) */}
+      {canExport && (
+        <View
+          pointerEvents="none"
+          style={styles.hiddenQr}
+          collapsable={false}
+        >
+          <QRCode
+            value={item.raw}
+            size={1024}
+            color={colors.royalDeep}
+            backgroundColor="#FFFFFF"
+            quietZone={32}
+            getRef={(c) => {
+              hiddenQrRef.current = c as unknown as {
+                toDataURL: (cb: (d: string) => void) => void;
+              };
+            }}
+          />
+        </View>
+      )}
     </ScreenBackground>
+  );
+}
+
+function ExportPill({
+  label,
+  icon,
+  onPress,
+  loading,
+}: {
+  label: string;
+  icon: React.ComponentProps<typeof Feather>["name"];
+  onPress?: () => void;
+  loading?: boolean;
+}) {
+  const colors = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={loading}
+      style={({ pressed }) => [
+        styles.exportPill,
+        {
+          borderColor: colors.gold,
+          backgroundColor: colors.glassFill,
+          opacity: pressed || loading ? 0.7 : 1,
+        },
+      ]}
+    >
+      <Feather name={loading ? "loader" : icon} size={14} color={colors.gold} />
+      <Text style={[styles.exportPillText, { color: colors.gold }]}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -570,5 +698,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  exportRow: {
+    marginTop: 16,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 10,
+  },
+  exportPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  exportPillText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 12,
+    letterSpacing: 1.6,
+  },
+  hiddenQr: {
+    position: "absolute",
+    left: -10000,
+    top: -10000,
+    opacity: 0,
+    width: 1024,
+    height: 1024,
   },
 });
