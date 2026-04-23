@@ -118,6 +118,12 @@ const translations = {
     later: "Later",
     noQrInImage: "No QR code found in the selected image",
     galleryError: "Could not read the selected image",
+    centerLogo: "Center Logo",
+    centerLogoSubtitle: "Embed your brand at the centre of the QR (optional).",
+    addLogo: "Add Logo",
+    changeLogo: "Change",
+    removeLogo: "Remove",
+    logoTooLarge: "Logo image is too large",
   },
   ar: {
     scan: "مسح",
@@ -207,6 +213,12 @@ const translations = {
     later: "لاحقاً",
     noQrInImage: "لم يتم العثور على رمز QR في الصورة المختارة",
     galleryError: "تعذرت قراءة الصورة المختارة",
+    centerLogo: "شعار في المنتصف",
+    centerLogoSubtitle: "أضف شعار علامتك التجارية في وسط رمز QR (اختياري).",
+    addLogo: "إضافة شعار",
+    changeLogo: "تغيير",
+    removeLogo: "إزالة",
+    logoTooLarge: "حجم الشعار كبير جداً",
   },
 } as const;
 

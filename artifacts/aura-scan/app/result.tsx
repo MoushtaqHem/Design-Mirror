@@ -182,6 +182,11 @@ export default function ResultScreen() {
                   size={180}
                   color={colors.royalDeep}
                   backgroundColor="#FFFFFF"
+                  logo={item.logoUri ? { uri: item.logoUri } : undefined}
+                  logoSize={item.logoUri ? 44 : undefined}
+                  logoBackgroundColor="#FFFFFF"
+                  logoMargin={3}
+                  logoBorderRadius={8}
                 />
               </View>
               <Text style={[styles.cardName, { color: colors.text }]}>
@@ -266,6 +271,11 @@ export default function ResultScreen() {
                   size={180}
                   color={colors.royalDeep}
                   backgroundColor="#FFFFFF"
+                  logo={item.logoUri ? { uri: item.logoUri } : undefined}
+                  logoSize={item.logoUri ? 44 : undefined}
+                  logoBackgroundColor="#FFFFFF"
+                  logoMargin={3}
+                  logoBorderRadius={8}
                 />
               </View>
               <Text
@@ -429,6 +439,11 @@ export default function ResultScreen() {
             color={colors.royalDeep}
             backgroundColor="#FFFFFF"
             quietZone={32}
+            logo={item.logoUri ? { uri: item.logoUri } : undefined}
+            logoSize={item.logoUri ? 240 : undefined}
+            logoBackgroundColor="#FFFFFF"
+            logoMargin={12}
+            logoBorderRadius={36}
             getRef={(c) => {
               hiddenQrRef.current = c as unknown as {
                 toDataURL: (cb: (d: string) => void) => void;
