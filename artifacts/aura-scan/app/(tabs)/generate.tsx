@@ -25,6 +25,14 @@ import { useHistory } from "@/context/HistoryContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useColors } from "@/hooks/useColors";
 import { buildVCard, type VCardData } from "@/utils/vcard";
+import { buildWifi, type WifiAuth, type WifiData } from "@/utils/wifi";
+
+const initialWifi: WifiData = {
+  ssid: "",
+  password: "",
+  auth: "WPA",
+  hidden: false,
+};
 
 const initial: VCardData = {
   firstName: "",
@@ -43,11 +51,21 @@ export default function GenerateScreen() {
   const colors = useColors();
   const { t } = useSettings();
   const { add } = useHistory();
+  const [mode, setMode] = useState<"vcard" | "wifi">("vcard");
   const [form, setForm] = useState<VCardData>(initial);
+  const [wifi, setWifi] = useState<WifiData>(initialWifi);
   const [errors, setErrors] = useState<Partial<Record<keyof VCardData, string>>>(
     {}
   );
+  const [wifiErrors, setWifiErrors] = useState<{
+    ssid?: string;
+    password?: string;
+  }>({});
+  const [showPassword, setShowPassword] = useState(false);
   const [logoUri, setLogoUri] = useState<string | undefined>(undefined);
+
+  const updateWifi = <K extends keyof WifiData>(k: K) => (v: WifiData[K]) =>
+    setWifi((p) => ({ ...p, [k]: v }));
 
   const pickLogo = async () => {
     try {
@@ -109,17 +127,39 @@ export default function GenerateScreen() {
     return Object.keys(e).length === 0;
   };
 
+  const validateWifi = (): boolean => {
+    const e: { ssid?: string; password?: string } = {};
+    if (!wifi.ssid.trim()) e.ssid = t("requiredField");
+    if (wifi.auth !== "nopass" && !wifi.password)
+      e.password = t("requiredField");
+    setWifiErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
   const onGenerate = async () => {
-    if (!validate()) return;
-    const raw = buildVCard(form);
-    const item = await add({
-      kind: "generated",
-      type: "vcard",
-      title: `${form.firstName} ${form.lastName}`.trim(),
-      raw,
-      logoUri,
-    });
-    router.push({ pathname: "/result", params: { id: item.id } });
+    if (mode === "vcard") {
+      if (!validate()) return;
+      const raw = buildVCard(form);
+      const item = await add({
+        kind: "generated",
+        type: "vcard",
+        title: `${form.firstName} ${form.lastName}`.trim(),
+        raw,
+        logoUri,
+      });
+      router.push({ pathname: "/result", params: { id: item.id } });
+    } else {
+      if (!validateWifi()) return;
+      const raw = buildWifi(wifi);
+      const item = await add({
+        kind: "generated",
+        type: "wifi",
+        title: wifi.ssid.trim(),
+        raw,
+        logoUri,
+      });
+      router.push({ pathname: "/result", params: { id: item.id } });
+    }
   };
 
   const ScrollComp: any =
@@ -134,12 +174,51 @@ export default function GenerateScreen() {
         contentContainerStyle={styles.content}
       >
         <Text style={[styles.title, { color: colors.text }]}>
-          {t("createVcard")}
+          {mode === "vcard" ? t("createVcard") : t("createWifi")}
         </Text>
         <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-          {t("createVcardSubtitle")}
+          {mode === "vcard"
+            ? t("createVcardSubtitle")
+            : t("createWifiSubtitle")}
         </Text>
 
+        <View
+          style={[
+            styles.modeToggle,
+            { borderColor: colors.glassStrokeSoft, backgroundColor: colors.glassFill },
+          ]}
+        >
+          {(["vcard", "wifi"] as const).map((m) => {
+            const active = mode === m;
+            return (
+              <Pressable
+                key={m}
+                onPress={() => setMode(m)}
+                style={[
+                  styles.modePill,
+                  active && { backgroundColor: colors.gold },
+                ]}
+              >
+                <Feather
+                  name={m === "vcard" ? "user" : "wifi"}
+                  size={14}
+                  color={active ? colors.royalDeep : colors.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.modePillText,
+                    { color: active ? colors.royalDeep : colors.textMuted },
+                  ]}
+                >
+                  {m === "vcard" ? t("vcardType") : t("wifiType")}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {mode === "vcard" ? (
+          <>
         <GlassCard style={{ marginTop: 18 }}>
           <SectionHeader icon="user" title={t("personalInformation")} />
           <FormField
@@ -231,6 +310,124 @@ export default function GenerateScreen() {
             onChangeText={update("poBox")}
           />
         </GlassCard>
+          </>
+        ) : (
+          <GlassCard style={{ marginTop: 18 }}>
+            <SectionHeader icon="wifi" title={t("networkDetails")} />
+            <FormField
+              label={t("networkName")}
+              labelAr="اسم الشبكة"
+              placeholder={t("networkNamePlaceholder")}
+              value={wifi.ssid}
+              onChangeText={updateWifi("ssid")}
+              autoCapitalize="none"
+              error={wifiErrors.ssid}
+            />
+            {wifi.auth !== "nopass" ? (
+              <View>
+                <FormField
+                  label={t("password")}
+                  labelAr="كلمة المرور"
+                  placeholder={t("passwordPlaceholder")}
+                  value={wifi.password}
+                  onChangeText={updateWifi("password")}
+                  autoCapitalize="none"
+                  secureTextEntry={!showPassword}
+                  error={wifiErrors.password}
+                />
+                <Pressable
+                  onPress={() => setShowPassword((p) => !p)}
+                  style={styles.eyeBtn}
+                  hitSlop={8}
+                >
+                  <Feather
+                    name={showPassword ? "eye-off" : "eye"}
+                    size={16}
+                    color={colors.gold}
+                  />
+                  <Text style={[styles.eyeText, { color: colors.gold }]}>
+                    {showPassword ? t("hidePassword") : t("showPassword")}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>
+              {t("encryption")}
+            </Text>
+            <View style={styles.authRow}>
+              {(["WPA", "WEP", "nopass"] as WifiAuth[]).map((a) => {
+                const active = wifi.auth === a;
+                return (
+                  <Pressable
+                    key={a}
+                    onPress={() => updateWifi("auth")(a)}
+                    style={[
+                      styles.authPill,
+                      {
+                        borderColor: active ? colors.gold : colors.glassStrokeSoft,
+                        backgroundColor: active
+                          ? "rgba(242,202,80,0.16)"
+                          : "transparent",
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.authPillText,
+                        { color: active ? colors.gold : colors.textMuted },
+                      ]}
+                    >
+                      {a === "nopass" ? "None" : a}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              onPress={() => updateWifi("hidden")(!wifi.hidden)}
+              style={styles.hiddenRow}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 0 }]}>
+                  {t("hiddenNetwork")}
+                </Text>
+                <Text
+                  style={{
+                    color: colors.textMuted,
+                    fontFamily: "Inter_400Regular",
+                    fontSize: 11,
+                    marginTop: 2,
+                  }}
+                >
+                  {t("hiddenNetworkSubtitle")}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.switchTrack,
+                  {
+                    backgroundColor: wifi.hidden
+                      ? colors.gold
+                      : "rgba(255,255,255,0.08)",
+                    borderColor: wifi.hidden ? colors.gold : colors.glassStrokeSoft,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.switchThumb,
+                    {
+                      backgroundColor: wifi.hidden ? colors.royalDeep : "#FFFFFF",
+                      transform: [{ translateX: wifi.hidden ? 18 : 0 }],
+                    },
+                  ]}
+                />
+              </View>
+            </Pressable>
+          </GlassCard>
+        )}
 
         <GlassCard style={{ marginTop: 16 }}>
           <SectionHeader icon="image" title={t("centerLogo")} />
@@ -366,6 +563,86 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     fontSize: 12,
     letterSpacing: 1.4,
+  },
+  modeToggle: {
+    flexDirection: "row",
+    marginTop: 18,
+    padding: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    gap: 4,
+  },
+  modePill: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  modePillText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 12,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+  },
+  fieldLabel: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 12,
+    letterSpacing: 0.6,
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  authRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  authPill: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: "center",
+  },
+  authPillText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 12,
+    letterSpacing: 1.2,
+  },
+  hiddenRow: {
+    marginTop: 18,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  switchTrack: {
+    width: 44,
+    height: 26,
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 2,
+    justifyContent: "center",
+  },
+  switchThumb: {
+    width: 20,
+    height: 20,
+    borderRadius: 999,
+  },
+  eyeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-end",
+    marginTop: -8,
+    marginBottom: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  eyeText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 11,
+    letterSpacing: 1.2,
   },
 });
 
