@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Updates from "expo-updates";
 import React, {
   createContext,
   useCallback,
@@ -7,6 +8,9 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { Alert, I18nManager, Platform } from "react-native";
+
+import { setFontLang } from "@/utils/fontMap";
 
 export type Language = "en" | "ar";
 
@@ -16,8 +20,8 @@ interface SettingsState {
 }
 
 interface SettingsContextValue extends SettingsState {
-  setLanguage: (lang: Language) => void;
-  toggleLanguage: () => void;
+  setLanguage: (lang: Language) => Promise<void>;
+  toggleLanguage: () => Promise<void>;
   setScannerFeedback: (v: boolean) => void;
   t: (key: TranslationKey) => string;
   isRTL: boolean;
@@ -108,6 +112,12 @@ const translations = {
     noGeneratedYet: "No generated codes yet",
     scannedSuccess: "Code scanned",
     generatedSuccess: "QR code generated",
+    languageChanged: "Language changed",
+    restartRequired: "The app needs to restart to apply the new layout direction.",
+    restartNow: "Restart now",
+    later: "Later",
+    noQrInImage: "No QR code found in the selected image",
+    galleryError: "Could not read the selected image",
   },
   ar: {
     scan: "مسح",
@@ -191,6 +201,12 @@ const translations = {
     noGeneratedYet: "لا توجد رموز منشأة بعد",
     scannedSuccess: "تم مسح الرمز",
     generatedSuccess: "تم إنشاء الرمز",
+    languageChanged: "تم تغيير اللغة",
+    restartRequired: "يحتاج التطبيق إلى إعادة التشغيل لتطبيق اتجاه العرض الجديد.",
+    restartNow: "إعادة التشغيل الآن",
+    later: "لاحقاً",
+    noQrInImage: "لم يتم العثور على رمز QR في الصورة المختارة",
+    galleryError: "تعذرت قراءة الصورة المختارة",
   },
 } as const;
 
@@ -198,45 +214,99 @@ export type TranslationKey = keyof typeof translations.en;
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
+async function reloadApp() {
+  if (Platform.OS === "web") {
+    if (typeof window !== "undefined") window.location.reload();
+    return;
+  }
+  try {
+    await Updates.reloadAsync();
+  } catch {
+    /* dev clients without expo-updates runtime — ignore */
+  }
+}
+
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>("en");
   const [scannerFeedback, setScannerFeedbackState] = useState(true);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((raw) => {
-        if (!raw) return;
-        try {
-          const parsed = JSON.parse(raw) as SettingsState;
-          if (parsed.language) setLanguageState(parsed.language);
-          if (typeof parsed.scannerFeedback === "boolean") {
-            setScannerFeedbackState(parsed.scannerFeedback);
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw) as SettingsState;
+            if (parsed.language) {
+              setLanguageState(parsed.language);
+              setFontLang(parsed.language);
+            }
+            if (typeof parsed.scannerFeedback === "boolean") {
+              setScannerFeedbackState(parsed.scannerFeedback);
+            }
+          } catch {
+            /* ignore */
           }
-        } catch {
-          // ignore
         }
       })
-      .catch(() => {});
+      .finally(() => setHydrated(true));
   }, []);
 
   const persist = useCallback(async (next: SettingsState) => {
     try {
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {
-      // ignore
+      /* ignore */
     }
   }, []);
 
   const setLanguage = useCallback(
-    (lang: Language) => {
+    async (lang: Language) => {
+      const previous = language;
       setLanguageState(lang);
-      persist({ language: lang, scannerFeedback });
+      setFontLang(lang);
+      await persist({ language: lang, scannerFeedback });
+
+      const shouldRTL = lang === "ar";
+      if (Platform.OS === "web") {
+        if (typeof document !== "undefined") {
+          document.documentElement.setAttribute(
+            "dir",
+            shouldRTL ? "rtl" : "ltr"
+          );
+          document.documentElement.setAttribute("lang", lang);
+        }
+        if (previous !== lang && typeof window !== "undefined") {
+          // Reload web preview to flip layout direction cleanly.
+          setTimeout(() => window.location.reload(), 50);
+        }
+        return;
+      }
+
+      if (I18nManager.isRTL !== shouldRTL) {
+        try {
+          I18nManager.allowRTL(shouldRTL);
+          I18nManager.forceRTL(shouldRTL);
+        } catch {
+          /* ignore */
+        }
+        const lp = translations[lang];
+        Alert.alert(lp.languageChanged, lp.restartRequired, [
+          { text: lp.later, style: "cancel" },
+          {
+            text: lp.restartNow,
+            onPress: () => {
+              reloadApp();
+            },
+          },
+        ]);
+      }
     },
-    [persist, scannerFeedback]
+    [language, persist, scannerFeedback]
   );
 
-  const toggleLanguage = useCallback(() => {
-    setLanguage(language === "en" ? "ar" : "en");
+  const toggleLanguage = useCallback(async () => {
+    await setLanguage(language === "en" ? "ar" : "en");
   }, [language, setLanguage]);
 
   const setScannerFeedback = useCallback(
@@ -248,7 +318,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const t = useCallback(
-    (key: TranslationKey) => translations[language][key] ?? key,
+    (key: TranslationKey) =>
+      (translations[language][key] as string | undefined) ?? key,
     [language]
   );
 
@@ -262,8 +333,17 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       t,
       isRTL: language === "ar",
     }),
-    [language, scannerFeedback, setLanguage, toggleLanguage, setScannerFeedback, t]
+    [
+      language,
+      scannerFeedback,
+      setLanguage,
+      toggleLanguage,
+      setScannerFeedback,
+      t,
+    ]
   );
+
+  if (!hydrated) return null;
 
   return (
     <SettingsContext.Provider value={value}>

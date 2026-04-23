@@ -1,5 +1,6 @@
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import {
+  Camera,
   CameraView,
   useCameraPermissions,
   type BarcodeScanningResult,
@@ -9,6 +10,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import {
+  Alert,
   Animated,
   Easing,
   Platform,
@@ -86,9 +88,36 @@ export default function ScanScreen() {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality: 1,
       });
-      if (!res.canceled && res.assets[0]?.uri) {
-        // Demo: use placeholder data when picking — full image decode requires native module
-        handleScanned("https://auraluxury.example/from-gallery");
+      if (res.canceled || !res.assets[0]?.uri) return;
+      const uri = res.assets[0].uri;
+
+      if (Platform.OS === "web") {
+        // Decode QR from image on web using a 2D canvas + jsQR.
+        try {
+          const { default: jsQR } = await import("jsqr");
+          const data = await decodeImageOnWeb(uri);
+          const code = data ? jsQR(data.data, data.width, data.height) : null;
+          if (code?.data) {
+            handleScanned(code.data);
+          } else {
+            window.alert(t("noQrInImage"));
+          }
+        } catch {
+          window.alert(t("galleryError"));
+        }
+        return;
+      }
+
+      try {
+        const results = await Camera.scanFromURLAsync(uri, ["qr"]);
+        const first = results?.[0]?.data;
+        if (first) {
+          handleScanned(first);
+        } else {
+          Alert.alert(t("noQrInImage"));
+        }
+      } catch {
+        Alert.alert(t("galleryError"));
       }
     } catch {
       // ignore
@@ -433,3 +462,27 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
 });
+
+async function decodeImageOnWeb(
+  uri: string
+): Promise<{ data: Uint8ClampedArray; width: number; height: number } | null> {
+  if (typeof document === "undefined") return null;
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error("image load failed"));
+    img.src = uri;
+  });
+  const maxSide = 1024;
+  const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h);
+}
