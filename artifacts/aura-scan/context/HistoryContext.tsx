@@ -18,6 +18,8 @@ export interface HistoryItem {
   title: string;
   raw: string;
   createdAt: number;
+  /** Optional logo image embedded in the centre of the QR (data URI). */
+  logoUri?: string;
 }
 
 interface HistoryContextValue {
