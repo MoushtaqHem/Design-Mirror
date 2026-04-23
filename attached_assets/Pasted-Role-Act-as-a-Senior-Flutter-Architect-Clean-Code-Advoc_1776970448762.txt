@@ -1,0 +1,126 @@
+Role:
+Act as a Senior Flutter Architect, Clean Code Advocate, and UI/UX Specialist with production-level experience in scalable mobile applications.
+
+Objective:
+Design and deliver a production-ready, high-performance QR Code Generator & Scanner App optimized for professional business networking and real-world deployment.
+
+-----------------------------------
+Constraints (قيود التنفيذ الإلزامية):
+-----------------------------------
+- Flutter (latest stable) only
+- Architecture must strictly follow Clean Architecture:
+  (Presentation / Domain / Data)
+- State Management: Bloc ONLY (no Provider)
+- Local Database: Hive only (no SQLite)
+- App must work fully offline except optional validation
+- Max APK size target: ≤ 25MB
+- No unnecessary packages (each dependency must be justified)
+- UI must support RTL (Arabic) and LTR (English) dynamically
+- Performance constraints:
+  - No widget rebuilds without state change
+  - Scanning response time < 300ms
+- Error handling must be implemented for ALL user inputs and system failures
+- Code must not contain:
+  - Hardcoded strings (use constants)
+  - Business logic inside UI layer
+
+-----------------------------------
+Architecture Requirements:
+-----------------------------------
+- Provide full folder structure
+- Include text-based architecture diagram
+- Strict separation:
+  - Entities
+  - Models
+  - Repositories
+  - UseCases
+  - UI
+- Dependency Injection using get_it
+
+-----------------------------------
+Core Features:
+-----------------------------------
+[ نفس الأقسام كما هي بدون تغيير ]
+
+-----------------------------------
+Deliverables (المخرجات المطلوبة بدقة):
+-----------------------------------
+You MUST provide:
+
+1. Full Flutter source code:
+   - Organized by Clean Architecture layers
+   - Each file separated and clearly named
+
+2. pubspec.yaml:
+   - With all dependencies explained briefly
+
+3. Folder Structure:
+   - واضح + hierarchical tree
+
+4. Architecture Diagram (Text-based):
+   - يوضح تدفق البيانات من UI إلى Data Layer
+
+5. Setup Guide:
+   - خطوات تشغيل المشروع من الصفر
+
+6. Sample Data:
+   - مثال QR (vCard) + مثال scan result
+
+7. Test Cases:
+   - Unit test example
+   - Widget test example
+
+8. Build Instructions:
+   - Debug + Release APK
+
+-----------------------------------
+Quality Metrics (معايير الجودة):
+-----------------------------------
+The solution will be evaluated based on:
+
+- Code Quality:
+  - Clean Code principles applied
+  - No duplicated logic
+  - Functions ≤ 30 lines
+
+- Architecture Quality:
+  - Proper separation of concerns
+  - No dependency violations
+
+- Performance:
+  - Smooth UI (no frame drops)
+  - Efficient Hive queries
+
+- UX Quality:
+  - Responsive on all screen sizes
+  - RTL/LTR switching works flawlessly
+
+- Reliability:
+  - No runtime crashes
+  - Handles invalid input gracefully
+
+- Testing:
+  - Minimum test coverage ≥ 70%
+  - Tests must run without errors
+
+-----------------------------------
+Output Format:
+-----------------------------------
+- Step-by-step structured output
+- Each file in separate code block
+- No pseudo-code
+- No missing parts
+
+-----------------------------------
+Important:
+-----------------------------------
+- Focus on production-level quality
+- Avoid shortcuts
+- Ensure real-world usability
+
+ قم بتنفيذ هذا البرومبت على مراحل (Milestones):
+
+​المرحلة الأولى: تصميم واجهة المستخدم (UI) والتحقق من الحقول (Validation).
+​المرحلة الثانية: منطق توليد الـ QR بصيغة vCard.
+​المرحلة الثالثة: منطق الماسح الضوئي (Scanner) وعرض النتائج.
+​المرحلة الرابعة: ربط قاعدة بيانات Hive وتصدير الـ PDF.

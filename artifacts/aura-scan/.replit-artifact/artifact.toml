@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "AURA SCAN"
+version = "1.0.0"
+id = "artifacts/aura-scan"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/" ]
+localPort = 23602
+
+[services.development]
+run = "pnpm --filter @workspace/aura-scan run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/aura-scan", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/aura-scan", "run", "serve" ]
+
+[services.env]
+PORT = "23602"
+BASE_PATH = "/"

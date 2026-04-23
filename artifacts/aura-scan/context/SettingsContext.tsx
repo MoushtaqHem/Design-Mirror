@@ -1,0 +1,279 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+export type Language = "en" | "ar";
+
+interface SettingsState {
+  language: Language;
+  scannerFeedback: boolean;
+}
+
+interface SettingsContextValue extends SettingsState {
+  setLanguage: (lang: Language) => void;
+  toggleLanguage: () => void;
+  setScannerFeedback: (v: boolean) => void;
+  t: (key: TranslationKey) => string;
+  isRTL: boolean;
+}
+
+const STORAGE_KEY = "@aura_scan/settings_v1";
+
+const translations = {
+  en: {
+    scan: "Scan",
+    generate: "Generate",
+    history: "History",
+    settings: "Settings",
+    premium: "Premium",
+    readyToScan: "READY TO SCAN",
+    gallery: "GALLERY",
+    flash: "FLASH",
+    help: "HELP",
+    createVcard: "Create vCard",
+    createVcardSubtitle: "Generate a highly secure digital business card.",
+    personalInformation: "Personal Information",
+    firstName: "First Name",
+    lastName: "Last Name",
+    jobTitle: "Job Title",
+    contactDetails: "Contact Details",
+    mobileNumber: "Mobile Number",
+    officePhone: "Office Phone",
+    emailAddress: "Email Address",
+    companyInformation: "Company Information",
+    companyName: "Company Name",
+    website: "Website",
+    address: "Address",
+    poBox: "P.O. Box",
+    optional: "Optional",
+    generateQr: "Generate QR",
+    searchSavedItems: "Search saved items...",
+    scanned: "Scanned",
+    generated: "Generated",
+    today: "Today",
+    call: "CALL",
+    email: "EMAIL",
+    share: "SHARE",
+    mobile: "MOBILE",
+    office: "OFFICE",
+    saveToContacts: "SAVE TO CONTACTS",
+    account: "ACCOUNT",
+    accountAr: "الحساب",
+    editProfile: "Edit Profile",
+    securityPassword: "Security & Password",
+    general: "GENERAL",
+    generalAr: "عام",
+    language: "Language",
+    arabicEnglish: "ARABIC / ENGLISH",
+    appTheme: "App Theme",
+    dark: "Dark",
+    scannerFeedback: "Scanner Feedback",
+    historyPrivacy: "HISTORY & PRIVACY",
+    historyPrivacyAr: "التاريخ والخصوصية",
+    clearHistory: "Clear History",
+    privacyPolicy: "Privacy Policy",
+    support: "SUPPORT",
+    supportAr: "الدعم",
+    helpCenter: "Help Center",
+    aboutApp: "About App",
+    eliteMember: "ELITE MEMBER",
+    enterFirstName: "Enter first name",
+    enterLastName: "Enter last name",
+    jobTitlePlaceholder: "e.g. Chief Executive Officer",
+    companyNamePlaceholder: "Aura Systems Inc.",
+    websitePlaceholder: "https://www.example.com",
+    addressPlaceholder: "Street, City, Country",
+    auraScan: "AURA SCAN",
+    aurumScan: "AURUM SCAN",
+    prestigeScanner: "PRESTIGE SCANNER",
+    cameraPermission: "Camera access is required to scan codes",
+    grantPermission: "Grant Permission",
+    cameraNotSupported: "Camera not supported in web preview",
+    pointAtQr: "Point camera at a QR code",
+    requiredField: "This field is required",
+    invalidEmail: "Invalid email address",
+    invalidPhone: "Invalid phone number",
+    invalidUrl: "Invalid website URL",
+    confirmClear: "Clear all history?",
+    confirm: "Confirm",
+    cancel: "Cancel",
+    copied: "Copied",
+    noScannedYet: "No scanned codes yet",
+    noGeneratedYet: "No generated codes yet",
+    scannedSuccess: "Code scanned",
+    generatedSuccess: "QR code generated",
+  },
+  ar: {
+    scan: "مسح",
+    generate: "إنشاء",
+    history: "السجل",
+    settings: "الإعدادات",
+    premium: "بريميوم",
+    readyToScan: "جاهز للمسح",
+    gallery: "المعرض",
+    flash: "الفلاش",
+    help: "مساعدة",
+    createVcard: "إنشاء بطاقة عمل",
+    createVcardSubtitle: "أنشئ بطاقة أعمال رقمية آمنة للغاية.",
+    personalInformation: "المعلومات الشخصية",
+    firstName: "الاسم الأول",
+    lastName: "اسم العائلة",
+    jobTitle: "المسمى الوظيفي",
+    contactDetails: "تفاصيل الاتصال",
+    mobileNumber: "رقم الجوال",
+    officePhone: "هاتف العمل",
+    emailAddress: "البريد الإلكتروني",
+    companyInformation: "معلومات الشركة",
+    companyName: "اسم الشركة",
+    website: "الموقع الإلكتروني",
+    address: "العنوان",
+    poBox: "صندوق بريد",
+    optional: "اختياري",
+    generateQr: "إنشاء الرمز",
+    searchSavedItems: "ابحث في العناصر المحفوظة...",
+    scanned: "ممسوحة",
+    generated: "منشأة",
+    today: "اليوم",
+    call: "اتصال",
+    email: "بريد",
+    share: "مشاركة",
+    mobile: "جوال",
+    office: "مكتب",
+    saveToContacts: "حفظ في جهات الاتصال",
+    account: "ACCOUNT",
+    accountAr: "الحساب",
+    editProfile: "تعديل الملف الشخصي",
+    securityPassword: "الأمان وكلمة المرور",
+    general: "GENERAL",
+    generalAr: "عام",
+    language: "اللغة",
+    arabicEnglish: "عربي / إنجليزي",
+    appTheme: "مظهر التطبيق",
+    dark: "داكن",
+    scannerFeedback: "تنبيه المسح",
+    historyPrivacy: "HISTORY & PRIVACY",
+    historyPrivacyAr: "التاريخ والخصوصية",
+    clearHistory: "مسح السجل",
+    privacyPolicy: "سياسة الخصوصية",
+    support: "SUPPORT",
+    supportAr: "الدعم",
+    helpCenter: "مركز المساعدة",
+    aboutApp: "حول التطبيق",
+    eliteMember: "عضو مميز",
+    enterFirstName: "أدخل الاسم الأول",
+    enterLastName: "أدخل اسم العائلة",
+    jobTitlePlaceholder: "مثال: المدير التنفيذي",
+    companyNamePlaceholder: "شركة أورا",
+    websitePlaceholder: "https://www.example.com",
+    addressPlaceholder: "الشارع، المدينة، الدولة",
+    auraScan: "AURA SCAN",
+    aurumScan: "AURUM SCAN",
+    prestigeScanner: "PRESTIGE SCANNER",
+    cameraPermission: "صلاحية الكاميرا مطلوبة لمسح الرموز",
+    grantPermission: "منح الصلاحية",
+    cameraNotSupported: "الكاميرا غير مدعومة في معاينة الويب",
+    pointAtQr: "وجّه الكاميرا نحو الرمز",
+    requiredField: "هذا الحقل مطلوب",
+    invalidEmail: "بريد إلكتروني غير صالح",
+    invalidPhone: "رقم هاتف غير صالح",
+    invalidUrl: "رابط غير صالح",
+    confirmClear: "مسح كل السجل؟",
+    confirm: "تأكيد",
+    cancel: "إلغاء",
+    copied: "تم النسخ",
+    noScannedYet: "لا توجد رموز ممسوحة بعد",
+    noGeneratedYet: "لا توجد رموز منشأة بعد",
+    scannedSuccess: "تم مسح الرمز",
+    generatedSuccess: "تم إنشاء الرمز",
+  },
+} as const;
+
+export type TranslationKey = keyof typeof translations.en;
+
+const SettingsContext = createContext<SettingsContextValue | null>(null);
+
+export function SettingsProvider({ children }: { children: React.ReactNode }) {
+  const [language, setLanguageState] = useState<Language>("en");
+  const [scannerFeedback, setScannerFeedbackState] = useState(true);
+
+  useEffect(() => {
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        try {
+          const parsed = JSON.parse(raw) as SettingsState;
+          if (parsed.language) setLanguageState(parsed.language);
+          if (typeof parsed.scannerFeedback === "boolean") {
+            setScannerFeedbackState(parsed.scannerFeedback);
+          }
+        } catch {
+          // ignore
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const persist = useCallback(async (next: SettingsState) => {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setLanguage = useCallback(
+    (lang: Language) => {
+      setLanguageState(lang);
+      persist({ language: lang, scannerFeedback });
+    },
+    [persist, scannerFeedback]
+  );
+
+  const toggleLanguage = useCallback(() => {
+    setLanguage(language === "en" ? "ar" : "en");
+  }, [language, setLanguage]);
+
+  const setScannerFeedback = useCallback(
+    (v: boolean) => {
+      setScannerFeedbackState(v);
+      persist({ language, scannerFeedback: v });
+    },
+    [language, persist]
+  );
+
+  const t = useCallback(
+    (key: TranslationKey) => translations[language][key] ?? key,
+    [language]
+  );
+
+  const value = useMemo<SettingsContextValue>(
+    () => ({
+      language,
+      scannerFeedback,
+      setLanguage,
+      toggleLanguage,
+      setScannerFeedback,
+      t,
+      isRTL: language === "ar",
+    }),
+    [language, scannerFeedback, setLanguage, toggleLanguage, setScannerFeedback, t]
+  );
+
+  return (
+    <SettingsContext.Provider value={value}>
+      {children}
+    </SettingsContext.Provider>
+  );
+}
+
+export function useSettings() {
+  const ctx = useContext(SettingsContext);
+  if (!ctx) throw new Error("useSettings must be used within SettingsProvider");
+  return ctx;
+}

@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "HspY5kB8c9g-NlUzSRweN"
+uri = "file://artifacts/aura-scan/assets/images/icon.png"
+type = "image"
+title = "aura scan app icon"
