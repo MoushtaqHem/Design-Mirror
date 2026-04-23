@@ -24,6 +24,7 @@ import { useHistory } from "@/context/HistoryContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useColors } from "@/hooks/useColors";
 import { detectQrType, parseVCard } from "@/utils/vcard";
+import { parseWifi } from "@/utils/wifi";
 import {
   exportVCardPdf,
   qrToBase64,
@@ -48,6 +49,11 @@ export default function ResultScreen() {
     () => (type === "vcard" && item ? parseVCard(item.raw) : null),
     [type, item]
   );
+  const wifi = useMemo(
+    () => (type === "wifi" && item ? parseWifi(item.raw) : null),
+    [type, item]
+  );
+  const [revealPassword, setRevealPassword] = useState(false);
 
   const hiddenQrRef = useRef<{ toDataURL: (cb: (d: string) => void) => void } | null>(null);
   const [exporting, setExporting] = useState<null | "png" | "jpg" | "pdf">(null);
@@ -282,10 +288,10 @@ export default function ResultScreen() {
                 style={[styles.cardName, { color: colors.text }]}
                 numberOfLines={2}
               >
-                {item.title}
+                {type === "wifi" && wifi ? wifi.ssid : item.title}
               </Text>
               <Text style={[styles.cardCompany, { color: colors.gold }]}>
-                {type.toUpperCase()}
+                {type === "wifi" ? "Wi-Fi" : type.toUpperCase()}
               </Text>
             </View>
           )}
@@ -316,7 +322,61 @@ export default function ResultScreen() {
         )}
 
         {/* Detail card */}
-        {type === "vcard" && vcard ? (
+        {type === "wifi" && wifi ? (
+          <GlassCard style={{ marginTop: 16 }} padded={false}>
+            <DetailRow
+              icon="wifi"
+              label={t("networkName")}
+              value={wifi.ssid}
+              onCopy={() => copy(wifi.ssid)}
+            />
+            <DetailDivider />
+            <DetailRow
+              icon="lock"
+              label={t("password")}
+              value={
+                wifi.password
+                  ? revealPassword
+                    ? wifi.password
+                    : "•".repeat(Math.min(wifi.password.length, 14))
+                  : "—"
+              }
+              trailing={
+                wifi.password ? (
+                  <Pressable
+                    onPress={() => setRevealPassword((p) => !p)}
+                    hitSlop={10}
+                  >
+                    <Feather
+                      name={revealPassword ? "eye-off" : "eye"}
+                      size={16}
+                      color={colors.gold}
+                    />
+                  </Pressable>
+                ) : undefined
+              }
+              onCopy={
+                wifi.password ? () => copy(wifi.password) : undefined
+              }
+            />
+            <DetailDivider />
+            <DetailRow
+              icon="shield"
+              label={t("encryption")}
+              value={wifi.auth === "nopass" ? "None" : wifi.auth}
+            />
+            {wifi.hidden ? (
+              <>
+                <DetailDivider />
+                <DetailRow
+                  icon="eye-off"
+                  label={t("hiddenNetwork")}
+                  value={t("confirm")}
+                />
+              </>
+            ) : null}
+          </GlassCard>
+        ) : type === "vcard" && vcard ? (
           <GlassCard style={{ marginTop: 16 }} padded={false}>
             <DetailRow
               icon="smartphone"
