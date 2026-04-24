@@ -27,6 +27,7 @@ interface HistoryContextValue {
   add: (item: Omit<HistoryItem, "id" | "createdAt">) => Promise<HistoryItem>;
   remove: (id: string) => Promise<void>;
   clear: () => Promise<void>;
+  importMany: (incoming: HistoryItem[]) => Promise<{ added: number; skipped: number }>;
 }
 
 const STORAGE_KEY = "@aura_scan/history_v1";
@@ -84,9 +85,39 @@ export function HistoryProvider({ children }: { children: React.ReactNode }) {
     await persist([]);
   }, [persist]);
 
+  const importMany = useCallback(
+    async (incoming: HistoryItem[]) => {
+      const existingIds = new Set(items.map((i) => i.id));
+      const existingFingerprints = new Set(
+        items.map((i) => `${i.kind}|${i.type}|${i.raw}`)
+      );
+      const additions: HistoryItem[] = [];
+      let skipped = 0;
+      for (const inc of incoming) {
+        const fp = `${inc.kind}|${inc.type}|${inc.raw}`;
+        if (existingIds.has(inc.id) || existingFingerprints.has(fp)) {
+          skipped += 1;
+          continue;
+        }
+        existingIds.add(inc.id);
+        existingFingerprints.add(fp);
+        additions.push(inc);
+      }
+      if (additions.length === 0) {
+        return { added: 0, skipped };
+      }
+      const merged = [...additions, ...items].sort(
+        (a, b) => b.createdAt - a.createdAt
+      );
+      await persist(merged);
+      return { added: additions.length, skipped };
+    },
+    [items, persist]
+  );
+
   const value = useMemo(
-    () => ({ items, add, remove, clear }),
-    [items, add, remove, clear]
+    () => ({ items, add, remove, clear, importMany }),
+    [items, add, remove, clear, importMany]
   );
 
   return (

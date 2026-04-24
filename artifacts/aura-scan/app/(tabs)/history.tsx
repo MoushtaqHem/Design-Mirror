@@ -18,6 +18,7 @@ import {
 } from "react-native";
 
 import { exportHistory, type ExportFormat } from "@/utils/exportHistory";
+import { pickAndParseHistoryFile } from "@/utils/importHistory";
 
 import { AppHeader } from "@/components/AppHeader";
 import { ScreenBackground } from "@/components/ScreenBackground";
@@ -78,7 +79,7 @@ const SORT_OPTIONS: SortKey[] = ["newest", "oldest", "az", "za"];
 export default function HistoryScreen() {
   const colors = useColors();
   const { t } = useSettings();
-  const { items, remove } = useHistory();
+  const { items, remove, importMany } = useHistory();
   const [tab, setTab] = useState<Tab>("scanned");
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
@@ -86,6 +87,28 @@ export default function HistoryScreen() {
   const [showControls, setShowControls] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState<ExportFormat | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
+
+  const handleImport = async () => {
+    if (importBusy) return;
+    setImportBusy(true);
+    const result = await pickAndParseHistoryFile();
+    if (!result.ok) {
+      setImportBusy(false);
+      if (result.reason === "cancelled") return;
+      if (result.reason === "invalidJson") notify(t("importInvalid"));
+      else if (result.reason === "noItems") notify(t("importEmpty"));
+      else notify(`${t("importFailed")}${result.message ? ` (${result.message})` : ""}`);
+      return;
+    }
+    const summary = await importMany(result.items);
+    setImportBusy(false);
+    notify(
+      t("importSummary")
+        .replace("{added}", String(summary.added))
+        .replace("{skipped}", String(summary.skipped))
+    );
+  };
 
   const notify = (msg: string) => {
     if (Platform.OS === "web" && typeof window !== "undefined") {
@@ -251,28 +274,52 @@ export default function HistoryScreen() {
           <Text style={[styles.heading, { color: colors.text }]}>
             {t("history")}
           </Text>
-          <Pressable
-            onPress={() => {
-              if (items.length === 0) {
-                notify(t("nothingToExport"));
-                return;
-              }
-              setExportOpen(true);
-            }}
-            style={[
-              styles.exportBtn,
-              {
-                backgroundColor: colors.glassFill,
-                borderColor: colors.gold,
-              },
-            ]}
-            hitSlop={8}
-          >
-            <Feather name="download" size={14} color={colors.gold} />
-            <Text style={[styles.exportBtnText, { color: colors.gold }]}>
-              {t("export")}
-            </Text>
-          </Pressable>
+          <View style={styles.headingActions}>
+            <Pressable
+              onPress={handleImport}
+              disabled={importBusy}
+              style={[
+                styles.exportBtn,
+                {
+                  backgroundColor: colors.glassFill,
+                  borderColor: colors.gold,
+                  opacity: importBusy ? 0.6 : 1,
+                },
+              ]}
+              hitSlop={8}
+            >
+              {importBusy ? (
+                <ActivityIndicator size="small" color={colors.gold} />
+              ) : (
+                <Feather name="upload" size={14} color={colors.gold} />
+              )}
+              <Text style={[styles.exportBtnText, { color: colors.gold }]}>
+                {t("import")}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                if (items.length === 0) {
+                  notify(t("nothingToExport"));
+                  return;
+                }
+                setExportOpen(true);
+              }}
+              style={[
+                styles.exportBtn,
+                {
+                  backgroundColor: colors.glassFill,
+                  borderColor: colors.gold,
+                },
+              ]}
+              hitSlop={8}
+            >
+              <Feather name="download" size={14} color={colors.gold} />
+              <Text style={[styles.exportBtnText, { color: colors.gold }]}>
+                {t("export")}
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.searchRow}>
@@ -596,6 +643,10 @@ const styles = StyleSheet.create({
   heading: {
     fontFamily: "Inter_700Bold",
     fontSize: 36,
+  },
+  headingActions: {
+    flexDirection: "row",
+    gap: 8,
   },
   exportBtn: {
     flexDirection: "row",
