@@ -10,13 +10,16 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   Easing,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 
@@ -26,6 +29,7 @@ import { useColors } from "@/hooks/useColors";
 import { useSettings } from "@/context/SettingsContext";
 import { useHistory } from "@/context/HistoryContext";
 import { detectQrType, summarizeQr } from "@/utils/vcard";
+import { scanQrFromUrl } from "@/utils/scanFromUrl";
 
 export default function ScanScreen() {
   const colors = useColors();
@@ -34,7 +38,29 @@ export default function ScanScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [flash, setFlash] = useState(false);
   const [scanned, setScanned] = useState(false);
+  const [urlModal, setUrlModal] = useState(false);
+  const [urlValue, setUrlValue] = useState("");
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [urlBusy, setUrlBusy] = useState(false);
   const lineAnim = useRef(new Animated.Value(0)).current;
+
+  const submitUrl = async () => {
+    setUrlError(null);
+    setUrlBusy(true);
+    const result = await scanQrFromUrl(urlValue);
+    setUrlBusy(false);
+    if (result.ok) {
+      setUrlModal(false);
+      setUrlValue("");
+      handleScanned(result.data);
+    } else if (result.reason === "invalid") {
+      setUrlError(t("invalidImageUrl"));
+    } else if (result.reason === "noQr") {
+      setUrlError(t("noQrInImage"));
+    } else {
+      setUrlError(`${t("fetchFailed")}${result.message ? ` (${result.message})` : ""}`);
+    }
+  };
 
   React.useEffect(() => {
     Animated.loop(
@@ -259,16 +285,101 @@ export default function ScanScreen() {
             big
           />
           <ActionButton
-            label={t("help")}
-            icon={
-              <Feather name="help-circle" size={20} color={colors.text} />
-            }
+            label={t("fromUrl")}
+            icon={<Feather name="link" size={20} color={colors.text} />}
+            onPress={() => {
+              setUrlError(null);
+              setUrlModal(true);
+            }}
             color={colors.text}
             background={colors.glassFill}
             borderColor={colors.glassStrokeSoft}
           />
         </View>
       </View>
+
+      <Modal
+        visible={urlModal}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setUrlModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: colors.royalDeep,
+                borderColor: colors.gold,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+              >
+                <Feather name="link" size={18} color={colors.gold} />
+                <Text style={[styles.modalTitle, { color: colors.gold }]}>
+                  {t("scanFromUrl")}
+                </Text>
+              </View>
+              <Pressable onPress={() => setUrlModal(false)} hitSlop={10}>
+                <Feather name="x" size={20} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            <Text style={[styles.modalSub, { color: colors.textMuted }]}>
+              {t("scanFromUrlSubtitle")}
+            </Text>
+            <TextInput
+              value={urlValue}
+              onChangeText={setUrlValue}
+              placeholder={t("pasteUrlPlaceholder")}
+              placeholderTextColor={colors.textSubtle}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              editable={!urlBusy}
+              style={[
+                styles.modalInput,
+                {
+                  color: colors.text,
+                  borderColor: urlError ? "#FF6F6F" : colors.glassStrokeSoft,
+                  backgroundColor: colors.glassFill,
+                },
+              ]}
+            />
+            {urlError ? (
+              <Text style={styles.modalError}>{urlError}</Text>
+            ) : null}
+            <Pressable
+              onPress={submitUrl}
+              disabled={urlBusy || !urlValue.trim()}
+              style={[
+                styles.modalCta,
+                {
+                  backgroundColor: colors.gold,
+                  opacity: urlBusy || !urlValue.trim() ? 0.6 : 1,
+                },
+              ]}
+            >
+              {urlBusy ? (
+                <ActivityIndicator color={colors.royalDeep} />
+              ) : (
+                <>
+                  <Feather
+                    name="download"
+                    size={16}
+                    color={colors.royalDeep}
+                  />
+                  <Text style={[styles.modalCtaText, { color: colors.royalDeep }]}>
+                    {t("fetch")}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </ScreenBackground>
   );
 }
@@ -460,6 +571,67 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     marginTop: "auto",
     marginBottom: 16,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,9,30,0.78)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 420,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 22,
+    gap: 14,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  modalTitle: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 14,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+  },
+  modalSub: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: -8,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontFamily: "Inter_500Medium",
+    fontSize: 14,
+  },
+  modalError: {
+    color: "#FF8A8A",
+    fontFamily: "Inter_500Medium",
+    fontSize: 12,
+    marginTop: -6,
+  },
+  modalCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 999,
+    marginTop: 4,
+  },
+  modalCtaText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 13,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
   },
 });
 

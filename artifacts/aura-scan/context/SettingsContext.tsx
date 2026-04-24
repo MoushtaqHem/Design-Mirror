@@ -148,6 +148,15 @@ const translations = {
       "Allow AURA SCAN to access your contacts so we can save this card.",
     contactSaveFailed: "Could not save contact",
     ok: "OK",
+    fromUrl: "Link",
+    scanFromUrl: "Scan QR from URL",
+    scanFromUrlSubtitle:
+      "Paste an image URL and we'll decode the QR remotely.",
+    pasteUrlPlaceholder: "https://example.com/qr.png",
+    fetch: "Fetch",
+    invalidImageUrl: "Please enter a valid http(s) image URL",
+    fetchFailed: "Could not download the image",
+    decoding: "Decoding...",
   },
   ar: {
     scan: "مسح",
@@ -267,6 +276,14 @@ const translations = {
       "اسمح لتطبيق AURA SCAN بالوصول إلى جهات الاتصال لحفظ هذه البطاقة.",
     contactSaveFailed: "تعذّر حفظ جهة الاتصال",
     ok: "حسناً",
+    fromUrl: "رابط",
+    scanFromUrl: "مسح QR من رابط",
+    scanFromUrlSubtitle: "ألصق رابط صورة وسنقوم بفك تشفير الرمز عن بُعد.",
+    pasteUrlPlaceholder: "https://example.com/qr.png",
+    fetch: "جلب",
+    invalidImageUrl: "أدخل رابط صورة صالح يبدأ بـ http(s)",
+    fetchFailed: "تعذر تنزيل الصورة",
+    decoding: "جارٍ فك التشفير...",
   },
 } as const;
 
