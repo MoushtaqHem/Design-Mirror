@@ -16,11 +16,16 @@
     "ios": {
       "supportsTablet": false,
       "infoPlist": {
-        "NSCameraUsageDescription": "AURA SCAN uses the camera to scan QR codes."
+        "NSCameraUsageDescription": "AURA SCAN uses the camera to scan QR codes.",
+        "NSContactsUsageDescription": "AURA SCAN saves scanned business cards to your contacts."
       }
     },
     "android": {
-      "permissions": ["android.permission.CAMERA"]
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_CONTACTS",
+        "android.permission.WRITE_CONTACTS"
+      ]
     },
     "web": {
       "favicon": "./assets/images/icon.png"
@@ -38,6 +43,12 @@
         "expo-camera",
         {
           "cameraPermission": "AURA SCAN uses the camera to scan QR codes."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "AURA SCAN saves scanned business cards to your contacts."
         }
       ]
     ],

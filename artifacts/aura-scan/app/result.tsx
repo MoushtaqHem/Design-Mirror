@@ -25,6 +25,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { useColors } from "@/hooks/useColors";
 import { detectQrType, parseVCard } from "@/utils/vcard";
 import { parseWifi } from "@/utils/wifi";
+import { saveContact } from "@/utils/saveContact";
 import {
   exportVCardPdf,
   qrToBase64,
@@ -54,6 +55,36 @@ export default function ResultScreen() {
     [type, item]
   );
   const [revealPassword, setRevealPassword] = useState(false);
+  const [savingContact, setSavingContact] = useState(false);
+
+  const notify = (title: string, body?: string) => {
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      window.alert(body ? `${title}\n\n${body}` : title);
+    } else {
+      Alert.alert(title, body);
+    }
+  };
+
+  const handleSaveContact = async () => {
+    if (!vcard) return;
+    setSavingContact(true);
+    try {
+      const result = await saveContact(vcard);
+      if (result.ok) {
+        notify(
+          result.mode === "added"
+            ? t("contactSaved")
+            : t("contactDownloaded")
+        );
+      } else if (result.reason === "permission") {
+        notify(t("contactPermissionTitle"), t("contactPermissionBody"));
+      } else {
+        notify(t("contactSaveFailed"), result.message);
+      }
+    } finally {
+      setSavingContact(false);
+    }
+  };
 
   const hiddenQrRef = useRef<{ toDataURL: (cb: (d: string) => void) => void } | null>(null);
   const [exporting, setExporting] = useState<null | "png" | "jpg" | "pdf">(null);
@@ -471,10 +502,9 @@ export default function ResultScreen() {
           ]}
         >
           <GoldButton
-            label={t("saveToContacts")}
-            onPress={() =>
-              Alert.alert(t("saveToContacts"), vcard?.firstName ?? "")
-            }
+            label={savingContact ? "…" : t("saveToContacts")}
+            onPress={handleSaveContact}
+            disabled={savingContact || !vcard}
             icon={
               <MaterialCommunityIcons
                 name="account-plus"

@@ -141,6 +141,13 @@ const translations = {
     hidePassword: "Hide",
     connectWifi: "Connect to Network",
     copyPassword: "Copy Password",
+    contactSaved: "Contact saved to your address book",
+    contactDownloaded: "Contact card downloaded (.vcf)",
+    contactPermissionTitle: "Contacts permission needed",
+    contactPermissionBody:
+      "Allow AURA SCAN to access your contacts so we can save this card.",
+    contactSaveFailed: "Could not save contact",
+    ok: "OK",
   },
   ar: {
     scan: "مسح",
@@ -253,6 +260,13 @@ const translations = {
     hidePassword: "إخفاء",
     connectWifi: "الاتصال بالشبكة",
     copyPassword: "نسخ كلمة المرور",
+    contactSaved: "تم حفظ جهة الاتصال في دفترك",
+    contactDownloaded: "تم تنزيل بطاقة الاتصال (.vcf)",
+    contactPermissionTitle: "صلاحية جهات الاتصال مطلوبة",
+    contactPermissionBody:
+      "اسمح لتطبيق AURA SCAN بالوصول إلى جهات الاتصال لحفظ هذه البطاقة.",
+    contactSaveFailed: "تعذّر حفظ جهة الاتصال",
+    ok: "حسناً",
   },
 } as const;
 
