@@ -6,6 +6,7 @@ import {
   FlatList,
   Platform,
   Pressable,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -15,14 +16,23 @@ import {
 
 import { AppHeader } from "@/components/AppHeader";
 import { ScreenBackground } from "@/components/ScreenBackground";
-import { useHistory, type HistoryItem } from "@/context/HistoryContext";
-import { useSettings } from "@/context/SettingsContext";
+import {
+  useHistory,
+  type HistoryItem,
+  type HistoryType,
+} from "@/context/HistoryContext";
+import { useSettings, type TranslationKey } from "@/context/SettingsContext";
 import { useColors } from "@/hooks/useColors";
 import { formatHistoryDate } from "@/utils/vcard";
 
 type Tab = "scanned" | "generated";
+type SortKey = "newest" | "oldest" | "az" | "za";
+type TypeFilter = "all" | HistoryType;
 
-const ICONS: Record<HistoryItem["type"], React.ComponentProps<typeof Feather>["name"] | "wifi"> = {
+const ICONS: Record<
+  HistoryItem["type"],
+  React.ComponentProps<typeof Feather>["name"] | "wifi"
+> = {
   url: "link",
   vcard: "user",
   wifi: "wifi",
@@ -31,16 +41,49 @@ const ICONS: Record<HistoryItem["type"], React.ComponentProps<typeof Feather>["n
   phone: "phone",
 };
 
+const TYPE_LABELS: Record<TypeFilter, TranslationKey> = {
+  all: "all",
+  url: "typeUrl",
+  vcard: "typeVcard",
+  wifi: "typeWifi",
+  text: "typeText",
+  email: "typeEmail",
+  phone: "typePhone",
+};
+
+const TYPE_OPTIONS: TypeFilter[] = [
+  "all",
+  "url",
+  "vcard",
+  "wifi",
+  "email",
+  "phone",
+  "text",
+];
+
+const SORT_LABELS: Record<SortKey, TranslationKey> = {
+  newest: "newest",
+  oldest: "oldest",
+  az: "azTitle",
+  za: "zaTitle",
+};
+
+const SORT_OPTIONS: SortKey[] = ["newest", "oldest", "az", "za"];
+
 export default function HistoryScreen() {
   const colors = useColors();
   const { t } = useSettings();
   const { items, remove } = useHistory();
   const [tab, setTab] = useState<Tab>("scanned");
   const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+  const [sort, setSort] = useState<SortKey>("newest");
+  const [showControls, setShowControls] = useState(false);
 
   const filtered = useMemo(() => {
-    return items
+    const base = items
       .filter((i) => i.kind === tab)
+      .filter((i) => (typeFilter === "all" ? true : i.type === typeFilter))
       .filter((i) =>
         query.trim()
           ? (i.title + " " + i.raw)
@@ -48,7 +91,30 @@ export default function HistoryScreen() {
               .includes(query.trim().toLowerCase())
           : true
       );
-  }, [items, tab, query]);
+    const sorted = [...base];
+    switch (sort) {
+      case "newest":
+        sorted.sort((a, b) => b.createdAt - a.createdAt);
+        break;
+      case "oldest":
+        sorted.sort((a, b) => a.createdAt - b.createdAt);
+        break;
+      case "az":
+        sorted.sort((a, b) =>
+          a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+        );
+        break;
+      case "za":
+        sorted.sort((a, b) =>
+          b.title.localeCompare(a.title, undefined, { sensitivity: "base" })
+        );
+        break;
+    }
+    return sorted;
+  }, [items, tab, typeFilter, sort, query]);
+
+  const filtersActive =
+    typeFilter !== "all" || sort !== "newest" || query.trim().length > 0;
 
   const handleShare = async (item: HistoryItem) => {
     try {
@@ -65,11 +131,19 @@ export default function HistoryScreen() {
     await remove(item.id);
   };
 
+  const clearFilters = () => {
+    setTypeFilter("all");
+    setSort("newest");
+    setQuery("");
+  };
+
   const renderItem = ({ item }: { item: HistoryItem }) => {
     const iconName = ICONS[item.type];
     return (
       <Pressable
-        onPress={() => router.push({ pathname: "/result", params: { id: item.id } })}
+        onPress={() =>
+          router.push({ pathname: "/result", params: { id: item.id } })
+        }
         style={({ pressed }) => [
           styles.row,
           {
@@ -147,24 +221,158 @@ export default function HistoryScreen() {
           {t("history")}
         </Text>
 
-        <View
-          style={[
-            styles.searchWrap,
-            {
-              backgroundColor: colors.royalSurface,
-              borderColor: colors.glassStrokeSoft,
-            },
-          ]}
-        >
-          <Feather name="search" size={16} color={colors.textSubtle} />
-          <TextInput
-            placeholder={t("searchSavedItems")}
-            placeholderTextColor={colors.textSubtle}
-            value={query}
-            onChangeText={setQuery}
-            style={[styles.searchInput, { color: colors.text }]}
-          />
+        <View style={styles.searchRow}>
+          <View
+            style={[
+              styles.searchWrap,
+              {
+                backgroundColor: colors.royalSurface,
+                borderColor: colors.glassStrokeSoft,
+              },
+            ]}
+          >
+            <Feather name="search" size={16} color={colors.textSubtle} />
+            <TextInput
+              placeholder={t("searchSavedItems")}
+              placeholderTextColor={colors.textSubtle}
+              value={query}
+              onChangeText={setQuery}
+              style={[styles.searchInput, { color: colors.text }]}
+            />
+            {query.length > 0 ? (
+              <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                <Feather name="x" size={14} color={colors.textSubtle} />
+              </Pressable>
+            ) : null}
+          </View>
+          <Pressable
+            onPress={() => setShowControls((s) => !s)}
+            style={[
+              styles.filterToggle,
+              {
+                backgroundColor: showControls
+                  ? colors.gold
+                  : colors.royalSurface,
+                borderColor: filtersActive ? colors.gold : colors.glassStrokeSoft,
+              },
+            ]}
+          >
+            <Feather
+              name="sliders"
+              size={16}
+              color={showControls ? colors.royalDeep : colors.gold}
+            />
+            {filtersActive && !showControls ? (
+              <View
+                style={[styles.dotBadge, { backgroundColor: colors.gold }]}
+              />
+            ) : null}
+          </Pressable>
         </View>
+
+        {showControls ? (
+          <View
+            style={[
+              styles.controlsCard,
+              {
+                backgroundColor: colors.royalSurface,
+                borderColor: colors.glassStrokeSoft,
+              },
+            ]}
+          >
+            <View style={styles.controlsHeader}>
+              <Text style={[styles.controlsTitle, { color: colors.text }]}>
+                {t("typeFilter")}
+              </Text>
+              {filtersActive ? (
+                <Pressable onPress={clearFilters} hitSlop={8}>
+                  <Text style={[styles.clearLink, { color: colors.gold }]}>
+                    {t("clearFilters")}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipScroll}
+            >
+              {TYPE_OPTIONS.map((opt) => {
+                const active = typeFilter === opt;
+                return (
+                  <Pressable
+                    key={opt}
+                    onPress={() => setTypeFilter(opt)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active
+                          ? "rgba(242,202,80,0.16)"
+                          : "transparent",
+                        borderColor: active
+                          ? colors.gold
+                          : colors.glassStrokeSoft,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.gold : colors.textMuted },
+                      ]}
+                    >
+                      {t(TYPE_LABELS[opt])}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <Text
+              style={[
+                styles.controlsTitle,
+                { color: colors.text, marginTop: 14 },
+              ]}
+            >
+              {t("sortBy")}
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipScroll}
+            >
+              {SORT_OPTIONS.map((opt) => {
+                const active = sort === opt;
+                return (
+                  <Pressable
+                    key={opt}
+                    onPress={() => setSort(opt)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active
+                          ? "rgba(242,202,80,0.16)"
+                          : "transparent",
+                        borderColor: active
+                          ? colors.gold
+                          : colors.glassStrokeSoft,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? colors.gold : colors.textMuted },
+                      ]}
+                    >
+                      {t(SORT_LABELS[opt])}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
 
         <View style={styles.tabsRow}>
           <TabBtn
@@ -177,6 +385,10 @@ export default function HistoryScreen() {
             active={tab === "generated"}
             onPress={() => setTab("generated")}
           />
+          <View style={{ flex: 1 }} />
+          <Text style={[styles.countText, { color: colors.textMuted }]}>
+            {filtered.length} {t("resultsCount")}
+          </Text>
         </View>
 
         <FlatList
@@ -242,7 +454,13 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 20,
   },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
   searchWrap: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -257,8 +475,66 @@ const styles = StyleSheet.create({
     fontSize: 14,
     padding: 0,
   },
+  filterToggle: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dotBadge: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  controlsCard: {
+    marginTop: 12,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  controlsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  controlsTitle: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    marginBottom: 8,
+  },
+  clearLink: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 11,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+  },
+  chipScroll: {
+    gap: 8,
+    paddingVertical: 2,
+    paddingRight: 4,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  chipText: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 12,
+    letterSpacing: 0.6,
+  },
   tabsRow: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 24,
     marginTop: 18,
     paddingHorizontal: 4,
@@ -274,6 +550,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   tabUnderlineEmpty: { height: 2, width: 64 },
+  countText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 11,
+    letterSpacing: 0.6,
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
