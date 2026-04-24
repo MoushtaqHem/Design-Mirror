@@ -22,18 +22,37 @@ import { useColors } from "@/hooks/useColors";
 export default function SettingsScreen() {
   const colors = useColors();
   const { t, scannerFeedback, setScannerFeedback } = useSettings();
-  const { clear } = useHistory();
+  const { items, clear } = useHistory();
+  const itemCount = items.length;
+
+  const notify = (msg: string) => {
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      window.alert(msg);
+    } else {
+      Alert.alert(msg);
+    }
+  };
+
+  const doClear = async () => {
+    await clear();
+    notify(t("historyClearedToast"));
+  };
 
   const confirmClear = () => {
+    if (itemCount === 0) {
+      notify(t("historyEmptyHint"));
+      return;
+    }
+    const message = t("confirmClearMessage").replace("{count}", String(itemCount));
     if (Platform.OS === "web") {
-      if (typeof window !== "undefined" && window.confirm(t("confirmClear"))) {
-        clear();
+      if (typeof window !== "undefined" && window.confirm(`${t("confirmClear")}\n\n${message}`)) {
+        doClear();
       }
       return;
     }
-    Alert.alert(t("confirmClear"), undefined, [
+    Alert.alert(t("confirmClear"), message, [
       { text: t("cancel"), style: "cancel" },
-      { text: t("confirm"), style: "destructive", onPress: () => clear() },
+      { text: t("deleteAll"), style: "destructive", onPress: doClear },
     ]);
   };
 
@@ -149,10 +168,33 @@ export default function SettingsScreen() {
         <SectionTitle title="HISTORY & PRIVACY" titleAr="التاريخ والخصوصية" />
         <GlassCard padded={false}>
           <SettingsRow
-            icon="rotate-ccw"
+            icon="trash-2"
             label={t("clearHistory")}
             danger
             onPress={confirmClear}
+            trailing={
+              <View
+                style={[
+                  styles.countPill,
+                  {
+                    borderColor:
+                      itemCount > 0 ? colors.danger : colors.glassStrokeSoft,
+                    backgroundColor: colors.glassFill,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.countPillText,
+                    {
+                      color: itemCount > 0 ? colors.danger : colors.textSubtle,
+                    },
+                  ]}
+                >
+                  {itemCount} {t("itemsLabel")}
+                </Text>
+              </View>
+            }
           />
           <Divider />
           <SettingsRow icon="shield" label={t("privacyPolicy")} arrow />
@@ -409,5 +451,16 @@ const styles = StyleSheet.create({
   rowLabel: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 14,
+  },
+  countPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  countPillText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 10,
+    letterSpacing: 0.8,
   },
 });
