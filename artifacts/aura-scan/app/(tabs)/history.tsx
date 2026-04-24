@@ -3,7 +3,10 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   FlatList,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -13,6 +16,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+
+import { exportHistory, type ExportFormat } from "@/utils/exportHistory";
 
 import { AppHeader } from "@/components/AppHeader";
 import { ScreenBackground } from "@/components/ScreenBackground";
@@ -79,6 +84,31 @@ export default function HistoryScreen() {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [sort, setSort] = useState<SortKey>("newest");
   const [showControls, setShowControls] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState<ExportFormat | null>(null);
+
+  const notify = (msg: string) => {
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      window.alert(msg);
+    } else {
+      Alert.alert(msg);
+    }
+  };
+
+  const handleExport = async (format: ExportFormat) => {
+    if (exportBusy) return;
+    setExportBusy(format);
+    const result = await exportHistory(items, format);
+    setExportBusy(null);
+    if (result.ok) {
+      setExportOpen(false);
+      notify(t("exportSuccess"));
+    } else if (result.reason === "empty") {
+      notify(t("nothingToExport"));
+    } else if (result.reason !== "cancelled") {
+      notify(`${t("exportFailed")}${result.message ? ` (${result.message})` : ""}`);
+    }
+  };
 
   const filtered = useMemo(() => {
     const base = items
@@ -217,9 +247,33 @@ export default function HistoryScreen() {
     <ScreenBackground>
       <AppHeader />
       <View style={styles.container}>
-        <Text style={[styles.heading, { color: colors.text }]}>
-          {t("history")}
-        </Text>
+        <View style={styles.headingRow}>
+          <Text style={[styles.heading, { color: colors.text }]}>
+            {t("history")}
+          </Text>
+          <Pressable
+            onPress={() => {
+              if (items.length === 0) {
+                notify(t("nothingToExport"));
+                return;
+              }
+              setExportOpen(true);
+            }}
+            style={[
+              styles.exportBtn,
+              {
+                backgroundColor: colors.glassFill,
+                borderColor: colors.gold,
+              },
+            ]}
+            hitSlop={8}
+          >
+            <Feather name="download" size={14} color={colors.gold} />
+            <Text style={[styles.exportBtnText, { color: colors.gold }]}>
+              {t("export")}
+            </Text>
+          </Pressable>
+        </View>
 
         <View style={styles.searchRow}>
           <View
@@ -408,6 +462,90 @@ export default function HistoryScreen() {
           }
         />
       </View>
+
+      <Modal
+        visible={exportOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setExportOpen(false)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => !exportBusy && setExportOpen(false)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[
+              styles.exportCard,
+              {
+                backgroundColor: colors.royalDeep,
+                borderColor: colors.gold,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <Feather name="download" size={18} color={colors.gold} />
+                <Text style={[styles.modalTitle, { color: colors.gold }]}>
+                  {t("exportHistory")}
+                </Text>
+              </View>
+              <Pressable onPress={() => setExportOpen(false)} hitSlop={10}>
+                <Feather name="x" size={20} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            <Text style={[styles.modalSub, { color: colors.textMuted }]}>
+              {t("exportHistorySubtitle")} ({items.length})
+            </Text>
+
+            <Pressable
+              onPress={() => handleExport("json")}
+              disabled={!!exportBusy}
+              style={[
+                styles.exportRow,
+                {
+                  backgroundColor: colors.glassFill,
+                  borderColor: colors.glassStrokeSoft,
+                  opacity: exportBusy && exportBusy !== "json" ? 0.5 : 1,
+                },
+              ]}
+            >
+              <Feather name="code" size={18} color={colors.gold} />
+              <Text style={[styles.exportRowText, { color: colors.text }]}>
+                {t("exportAsJson")}
+              </Text>
+              {exportBusy === "json" ? (
+                <ActivityIndicator color={colors.gold} />
+              ) : (
+                <Feather name="chevron-right" size={18} color={colors.textMuted} />
+              )}
+            </Pressable>
+
+            <Pressable
+              onPress={() => handleExport("csv")}
+              disabled={!!exportBusy}
+              style={[
+                styles.exportRow,
+                {
+                  backgroundColor: colors.glassFill,
+                  borderColor: colors.glassStrokeSoft,
+                  opacity: exportBusy && exportBusy !== "csv" ? 0.5 : 1,
+                },
+              ]}
+            >
+              <Feather name="grid" size={18} color={colors.gold} />
+              <Text style={[styles.exportRowText, { color: colors.text }]}>
+                {t("exportAsCsv")}
+              </Text>
+              {exportBusy === "csv" ? (
+                <ActivityIndicator color={colors.gold} />
+              ) : (
+                <Feather name="chevron-right" size={18} color={colors.textMuted} />
+              )}
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </ScreenBackground>
   );
 }
@@ -448,11 +586,76 @@ function TabBtn({
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 20, paddingTop: 14 },
+  headingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 8,
+    marginBottom: 20,
+  },
   heading: {
     fontFamily: "Inter_700Bold",
     fontSize: 36,
-    marginTop: 8,
-    marginBottom: 20,
+  },
+  exportBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  exportBtnText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,9,30,0.78)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  modalTitle: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 14,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+  },
+  modalSub: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  exportCard: {
+    width: "100%",
+    maxWidth: 420,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 22,
+    gap: 14,
+  },
+  exportRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  exportRowText: {
+    flex: 1,
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 14,
   },
   searchRow: {
     flexDirection: "row",
